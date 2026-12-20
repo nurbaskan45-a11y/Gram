@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Gram</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;--bg:#fafafa;--card:#fff;--tx:#1c1c1e;--mu:#8e8e93;--ln:#e4e4e7;--ac:#e1306c;--me:#e1306c;--other:#ececf0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e0e10;--card:#18181b;--tx:#f4f4f5;--mu:#9a9aa2;--ln:#2a2a2f;--other:#2a2a30}}
+:root[data-theme="dark"]{--bg:#0e0e10;--card:#18181b;--tx:#f4f4f5;--mu:#9a9aa2;--ln:#2a2a2f;--other:#2a2a30}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--tx);font:15px/1.4 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+#app{max-width:520px;margin:0 auto;height:100%;display:flex;flex-direction:column}
+header{padding:12px 16px;border-bottom:1px solid var(--ln);display:flex;justify-content:space-between;align-items:center;background:var(--card)}
+header b{font:italic 700 24px Georgia,serif;color:var(--ac)}
+header span{color:var(--mu);font-size:13px}
+main{flex:1;overflow-y:auto;padding:12px}
+nav{display:flex;border-top:1px solid var(--ln);background:var(--card)}
+nav button{flex:1;border:0;background:none;color:var(--mu);padding:12px;font-size:14px}
+nav button.on{color:var(--ac);font-weight:600}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:12px;margin-bottom:14px;overflow:hidden}
+.top{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.av{width:32px;height:32px;border-radius:50%;background:linear-gradient(45deg,#f9ce34,#ee2a7b,#6228d7);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px}
+.card img{width:100%;display:block;max-height:480px;object-fit:cover}
+.txt{padding:4px 12px 8px}
+.bar{padding:6px 12px;display:flex;gap:14px;align-items:center}
+.bar button,.mini{border:0;background:none;font-size:22px;padding:0;color:var(--tx)}
+.cm{padding:0 12px 6px;font-size:14px}.cm b{margin-right:6px}
+.row{display:flex;gap:8px;padding:8px 12px;border-top:1px solid var(--ln)}
+input,textarea{flex:1;min-width:0;border:1px solid var(--ln);background:var(--bg);color:var(--tx);border-radius:10px;padding:9px 11px;font:inherit}
+.btn{border:0;background:var(--ac);color:#fff;border-radius:10px;padding:9px 14px;font-weight:600}
+.btn:disabled{opacity:.5}
+.form{display:flex;flex-direction:column;gap:10px}
+.msgs{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.m{max-width:78%;padding:8px 12px;border-radius:18px;background:var(--other);align-self:flex-start;word-break:break-word}
+.m.me{background:var(--me);color:#fff;align-self:flex-end}
+.mu{color:var(--mu);font-size:13px}
+.login{padding:40px 24px;text-align:center}.login h1{font:italic 700 44px Georgia,serif;color:var(--ac);margin:0 0 8px}
+.login .row{border:0;justify-content:center}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+let me=null,tab="feed",db=null,assets=null,posts=[],likes={},cmts={},msgs=[],peer="",unsubMsg=null,drafts={},status="";
+try{me=localStorage.getItem("gram-name")}catch(e){}
+const $=s=>document.querySelector(s);
+function h(t,p,...k){const e=document.createElement(t);for(const a in p||{}){if(a==="on")for(const ev in p.on)e.addEventListener(ev,p.on[ev]);else if(a in e&&a!=="list")e[a]=p[a];else e.setAttribute(a,p[a])}k.flat().forEach(c=>e.append(c instanceof Node?c:document.createTextNode(c??"")));return e}
+const ini=n=>(n||"?")[0].toUpperCase();
+function chatKey(a,b){return[a,b].map(s=>s.toLowerCase()).sort().join("|")}
+let prefs={theme:"auto",accent:"#e1306c",size:15};
+try{Object.assign(prefs,JSON.parse(localStorage.getItem("gram-prefs")||"{}"))}catch(e){}
+function applyPrefs(){const r=document.documentElement;if(prefs.theme==="auto")r.removeAttribute("data-theme");else r.setAttribute("data-theme",prefs.theme);r.style.setProperty("--ac",prefs.accent);r.style.setProperty("--me",prefs.accent);document.body.style.fontSize=prefs.size+"px";try{localStorage.setItem("gram-prefs",JSON.stringify(prefs))}catch(e){}}
+function settings(main){
+  const seg=(label,key,opts)=>h("div",{className:"form"},h("b",{},label),h("div",{className:"row",style:"padding:0;border:0"},...opts.map(([v,l])=>h("button",{className:"btn",style:"flex:1;"+(prefs[key]===v?"":"background:var(--other);color:var(--tx)"),on:{click:()=>{prefs[key]=v;applyPrefs();render()}}},l))));
+  const ni=h("input",{value:me,maxLength:20});
+  const sv=h("button",{className:"btn",on:{click:()=>{const v=ni.value.trim();if(!v)return;me=v;try{localStorage.setItem("gram-name",v);localStorage.setItem("gram-custom","1")}catch(e){}peer="";listen();render()}}},"Kaydet");
+  main.append(h("div",{className:"form"},
+    seg("Tema","theme",[["auto","Otomatik"],["light","Açık"],["dark","Koyu"]]),
+    seg("Vurgu rengi","accent",[["#e1306c","Pembe"],["#0095f6","Mavi"],["#34c759","Yeşil"],["#ff9500","Turuncu"]]),
+    seg("Yazı boyutu","size",[[13,"Küçük"],[15,"Normal"],[18,"Büyük"]]),
+    h("b",{},"Kullanıcı adı"),h("div",{className:"row",style:"padding:0;border:0"},ni,sv)));
+}
+
+function render(){
+  const app=$("#app");const act=document.activeElement;const aid=act&&act.dataset&&act.dataset.id;
+  app.textContent="";
+  if(!me){
+    const i=h("input",{placeholder:"Kullanıcı adın",maxLength:20});
+    const go=()=>{const v=i.value.trim();if(!v)return;me=v;try{localStorage.setItem("gram-name",v)}catch(e){}render()};
+    i.addEventListener("keydown",e=>{if(e.key==="Enter")go()});
+    app.append(h("div",{className:"login"},h("h1",{},"Gram"),h("p",{className:"mu"},"Fotoğraf paylaş, beğen, yorum yap, mesajlaş."),h("div",{className:"row"},i,h("button",{className:"btn",on:{click:go}},"Başla"))));
+    return;
+  }
+  const main=h("main");
+  app.append(h("header",{},h("b",{},"Gram"),h("span",{},"@"+me)),main,
+    h("nav",{},...[["feed","Akış"],["new","Paylaş"],["dm","Mesaj"],["set","Ayarlar"]].map(([k,l])=>h("button",{className:tab===k?"on":"",on:{click:()=>{tab=k;render()}}},l))));
+  if(!db)main.append(h("p",{className:"mu"},"Veritabanı bağlanıyor… Bu sayfa Claude içinde açıksa ve giriş yaptıysan birkaç saniye içinde hazır olur."));
+  if(tab==="feed")feed(main);else if(tab==="new")compose(main);else if(tab==="set")settings(main);else chat(main);
+  if(aid){const n=document.querySelector('[data-id="'+aid+'"]');if(n){n.focus()}}
+}
+
+function feed(main){
+  if(!posts.length){main.append(h("p",{className:"mu"},"Henüz paylaşım yok. İlkini sen yap!"));return}
+  posts.forEach(p=>{
+    const lk=likes[p.id]||[],liked=lk.includes(me),cs=cmts[p.id]||[];
+    const ci=h("input",{placeholder:"Yorum ekle…",value:drafts[p.id]||"",maxLength:300});ci.dataset.id=p.id;
+    ci.addEventListener("input",()=>drafts[p.id]=ci.value);
+    const send=()=>{const v=ci.value.trim();if(!v||!db)return;drafts[p.id]="";ci.value="";db.collection("comments").add({post:p.id,user:me,text:v,at:Date.now()}).catch(()=>{})};
+    ci.addEventListener("keydown",e=>{if(e.key==="Enter")send()});
+    main.append(h("div",{className:"card"},
+      h("div",{className:"top"},h("div",{className:"av"},ini(p.user)),h("b",{},p.user)),
+      p.img?h("img",{src:"/_blob/"+p.img,alt:"",loading:"lazy"}):null,
+      p.text?h("div",{className:"txt"},p.text):null,
+      h("div",{className:"bar"},h("button",{title:"Beğen",on:{click:()=>toggleLike(p.id,liked)}},liked?"❤️":"🤍"),h("span",{},lk.length+" beğeni")),
+      ...cs.map(c=>h("div",{className:"cm"},h("b",{},c.user),c.text)),
+      h("div",{className:"row"},ci,h("button",{className:"btn",on:{click:send}},"Gönder"))));
+  });
+}
+function toggleLike(id,liked){if(!db)return;const r=db.doc("likes/"+id+"__"+encodeURIComponent(me).replace(/%/g,"_"));(liked?r.delete():r.set({post:id,user:me})).catch(()=>{})}
+
+function compose(main){
+  const t=h("textarea",{placeholder:"Ne düşünüyorsun?",rows:4,maxLength:500});
+  const f=h("input",{type:"file",accept:"image/*"});
+  const st=h("div",{className:"mu"},status);
+  const b=h("button",{className:"btn",disabled:!db},"Paylaş");
+  b.addEventListener("click",async()=>{
+    if(!t.value.trim()&&!(f.files&&f.files[0]))return;
+    b.disabled=true;st.textContent="Paylaşılıyor…";
+    try{
+      let img=null;
+      if(f.files&&f.files[0]){if(!assets)throw new Error("Fotoğraf yükleme bu hesapta kapalı. Sadece yazıyla paylaşabilirsin.");img=(await assets.upload(f.files[0])).id}
+      await db.collection("posts").add({user:me,text:t.value.trim(),img,at:Date.now()});
+      status="Paylaşıldı!";tab="feed";render();
+    }catch(e){st.textContent=e.message||"Paylaşılamadı.";b.disabled=false}
+  });
+  main.append(h("div",{className:"form"},t,assets?f:h("p",{className:"mu"},"Fotoğraf yükleme için düzenleme yetkisi gerekir."),b,st));
+}
+
+function chat(main){
+  const pi=h("input",{placeholder:"Kime? (kullanıcı adı)",value:peer,maxLength:20});
+  const open=()=>{peer=pi.value.trim();listen();render()};
+  pi.addEventListener("keydown",e=>{if(e.key==="Enter")open()});
+  main.append(h("div",{className:"row",style:"padding:0 0 8px;border:0"},pi,h("button",{className:"btn",on:{click:open}},"Aç")));
+  if(!peer){main.append(h("p",{className:"mu"},"Mesajlaşmak istediğin kişinin kullanıcı adını yaz."));return}
+  main.append(h("div",{className:"msgs"},...msgs.map(m=>h("div",{className:"m"+(m.from===me?" me":"")},m.text))));
+  const mi=h("input",{placeholder:"Mesaj yaz…",maxLength:500});mi.dataset.id="dm";
+  const send=()=>{const v=mi.value.trim();if(!v||!db)return;mi.value="";db.collection("messages").add({chat:chatKey(me,peer),from:me,text:v,at:Date.now()}).catch(()=>{})};
+  mi.addEventListener("keydown",e=>{if(e.key==="Enter")send()});
+  main.append(h("div",{className:"row",style:"padding:0;border:0"},mi,h("button",{className:"btn",on:{click:send}},"Gönder")));
+  setTimeout(()=>main.scrollTo(0,main.scrollHeight),0);
+}
+
+function listen(){
+  if(unsubMsg){unsubMsg();unsubMsg=null}
+  msgs=[];if(!db||!peer)return;
+  unsubMsg=db.collection("messages").where("chat","==",chatKey(me,peer)).onSnapshot(s=>{msgs=s.docs.map(d=>d.data()).sort((a,b)=>a.at-b.at);if(tab==="dm")render()},()=>{});
+}
+
+async function init(){
+  try{const u=await claude.use("user");if(u&&!localStorage.getItem("gram-custom")){const p=await u.me();if(p&&p.name){me=p.name;try{localStorage.setItem("gram-name",me)}catch(e){}}}}catch(e){}
+  render();
+  try{
+    db=await claude.use("db");assets=await claude.use("assets");
+    if(!db){render();return}
+    db.collection("posts").orderBy("at","desc").limit(50).onSnapshot(s=>{posts=s.docs.map(d=>({id:d.id,...d.data()}));if(tab==="feed")render()},()=>{});
+    db.collection("likes").onSnapshot(s=>{likes={};s.docs.forEach(d=>{const x=d.data();(likes[x.post]=likes[x.post]||[]).push(x.user)});if(tab==="feed")render()},()=>{});
+    db.collection("comments").orderBy("at","asc").onSnapshot(s=>{cmts={};s.docs.forEach(d=>{const x=d.data();(cmts[x.post]=cmts[x.post]||[]).push(x)});if(tab==="feed")render()},()=>{});
+    render();
+  }catch(e){render()}
+}
+applyPrefs();init();
+</script>
+</body>
+</html>
